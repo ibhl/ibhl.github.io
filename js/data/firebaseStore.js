@@ -23,9 +23,9 @@ export async function createFirebaseStore(config) {
   };
 
   // An empty answer from the cache only means "not downloaded yet", so wait for the server.
-  const watchList = (path, normalize, cb, onError) => fs.onSnapshot(
+  const watchList = (path, normalize, cb, onError, serverOnly = false) => fs.onSnapshot(
     fs.collection(db, path), { includeMetadataChanges: true },
-    (s) => { if (!(s.empty && s.metadata.fromCache)) cb(s.docs.map((d) => normalize(d.id, plain(d)))); },
+    (s) => { if (!(s.metadata.fromCache && (s.empty || serverOnly))) cb(s.docs.map((d) => normalize(d.id, plain(d)))); },
     onError);
   const watchDoc = (path, cb, onError) => fs.onSnapshot(
     fs.doc(db, path), { includeMetadataChanges: true },
@@ -75,7 +75,8 @@ export async function createFirebaseStore(config) {
       });
       return () => { stopMember(); stopAuth(); };
     },
-    subscribeMembers: (cb, onError) => watchList('members', normalizeMember, cb, onError),
+    // The cache may hold only this admin's own record, which would look like the full list.
+    subscribeMembers: (cb, onError) => watchList('members', normalizeMember, cb, onError, true),
     async signIn() {
       const provider = new auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });

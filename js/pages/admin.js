@@ -75,7 +75,7 @@ function schedule(ctx) {
       editLink(ctx, g.id),
       isPlayed(g)
         ? confirmButton('Clear result', 'Clear it for good?', () => ctx.store.clearResult(ctx.seasonId, g.id, g.version), 'Result cleared')
-        : confirmButton('Delete', 'Delete for good?', () => ctx.store.deleteGame(ctx.seasonId, g.id), 'Game deleted')));
+        : confirmButton('Delete', 'Delete for good?', () => ctx.store.deleteGame(ctx.seasonId, g.id, g.version), 'Game deleted')));
   const games = [...ctx.games].sort((a, b) => a.startsAt - b.startsAt);
   const open = games.filter((g) => !isPlayed(g));
   const done = games.filter(isPlayed).reverse();
@@ -220,7 +220,9 @@ function members(ctx) {
         if (email === ctx.user.email) invalid('You can’t change your own access. Ask another admin.');
         if (!editing && ctx.members.some((m) => m.email === email)) invalid('This person already has access. Edit them below.');
         const role = data.get('role');
-        const teamIds = data.getAll('team');
+        // Keep teams from other seasons, which have no checkbox here.
+        const elsewhere = (editing?.teamIds ?? []).filter((t) => !ctx.teamById.has(t));
+        const teamIds = [...data.getAll('team'), ...elsewhere];
         if (role === 'captain' && !teamIds.length) invalid('Choose at least one team for this captain.');
         await ctx.store.saveMember({ email, name: required(data, 'name', 'a name'), role, teamIds });
       },

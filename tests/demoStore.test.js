@@ -85,3 +85,30 @@ test('member emails are stored in lowercase', async () => {
   const members = await latest((cb) => store.subscribeMembers(cb));
   assert.ok(members.some((m) => m.email === 'new.person@example.com'));
 });
+
+test('a game with a result, or changed since it was shown, cannot be deleted', async () => {
+  const { store, id, games } = await setup();
+  const g = games.find((x) => x.status === 'scheduled');
+  await store.saveResult(id, g.id, score(3, 1), g.version);
+  await assert.rejects(store.deleteGame(id, g.id, g.version), { code: 'conflict' });
+  await assert.rejects(store.deleteGame(id, g.id, g.version + 1), { code: 'has-result' });
+  await store.clearResult(id, g.id, g.version + 1);
+  await store.deleteGame(id, g.id, g.version + 2);
+  assert.ok(!(await season(store, id)).games.some((x) => x.id === g.id));
+});
+
+test('teams and players used in games cannot be deleted', async () => {
+  const { store, id, teams, games } = await setup();
+  const { teamId, scorerId } = games.find((g) => g.result?.goals.length).result.goals[0];
+  const home = teams.find((t) => t.id === teamId);
+  await assert.rejects(store.deleteTeam(id, teamId), { code: 'in-use' });
+  await assert.rejects(store.removePlayer(id, home.id, scorerId), { code: 'in-use' });
+});
+
+test('saving a deleted team or player is refused instead of recreating it', async () => {
+  const { store, id, teams } = await setup();
+  await assert.rejects(store.saveTeam(id, { id: 'gone', name: 'X', shortName: '', colour: '#112233' }), { code: 'missing' });
+  await assert.rejects(store.savePlayer(id, teams[0].id, { id: 'gone', name: 'X' }), { code: 'missing' });
+  await store.saveTeam(id, { name: 'Brand new', shortName: '', colour: '#112233' });
+  assert.ok((await season(store, id)).teams.some((t) => t.name === 'Brand new'));
+});

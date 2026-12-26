@@ -96,7 +96,8 @@ function content(ctx) {
       h('button', { type: 'button', onclick: () => location.reload() }, 'Reload'))];
   }
   const { name, args } = route();
-  if (!state.league || !state.session) return [empty(state.slow ? 'Still loading. Check your connection.' : 'Loading the league…')];
+  const needsSession = ['my-games', 'result', 'admin'].includes(name);
+  if (!state.league || (needsSession && !state.session)) return [empty(state.slow ? 'Still loading. Check your connection.' : 'Loading the league…')];
   if (!Object.hasOwn(ROUTES, name)) return pages.notFound(ctx);
   if (!ctx.season) {
     if (ctx.isAdmin) return admin.admin(ctx, 'seasons');
@@ -111,8 +112,6 @@ const noAccess = (ctx) => h('p', { class: 'notice' },
   'You’re signed in as ', h('bdi', {}, ctx.user.email), ', which can’t update the league yet. Ask an admin for access.');
 
 function render({ navigated = false } = {}) {
-  // Don't wipe a form someone is filling in just because data arrived.
-  if (!navigated && main.querySelector('form[data-dirty]')) { drawHeader(makeContext()); return; }
   const ctx = makeContext();
   const focused = document.activeElement?.id;
   drawHeader(ctx);
@@ -123,8 +122,18 @@ function render({ navigated = false } = {}) {
     console.error(error);
     nodes = [empty('This page couldn’t be shown. Reload to try again.')];
   }
-  main.replaceChildren(...[nodes].flat(Infinity).filter(Boolean));
-  if (focused && focused !== 'main') document.getElementById(focused)?.focus({ preventScroll: true });
+  nodes = [nodes].flat(Infinity).filter(Boolean);
+  // When data arrives, keep a form someone is filling in and refresh everything around it.
+  const dirty = !navigated && main.querySelector(':scope > form[data-dirty]');
+  const place = nodes.findIndex((n) => n.tagName === 'FORM');
+  if (dirty && place >= 0) {
+    [...main.childNodes].forEach((n) => { if (n !== dirty) n.remove(); });
+    dirty.before(...nodes.slice(0, place));
+    dirty.after(...nodes.slice(place + 1));
+  } else {
+    main.replaceChildren(...nodes);
+  }
+  if (focused && focused !== 'main' && document.activeElement?.id !== focused) document.getElementById(focused)?.focus({ preventScroll: true });
   document.querySelector('.main-nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const title = main.querySelector('h1')?.textContent;
   document.title = title && route().name ? `${title} – IBHL` : 'Israel Beer Hockey League';

@@ -19,12 +19,20 @@ export function createActions({ transact, list }) {
     return data;
   };
 
-  const changeGame = (seasonId, gameId, version, change) => transact(async (tx) => {
-    const path = gamePath(seasonId, gameId);
-    const game = await read(tx, path);
+  const checkVersion = (game, version) => {
     if (game.version !== version) {
       throw new StoreError('conflict', 'Someone else changed this game while you had it open. Nothing was saved. Reload to see their version.');
     }
+  };
+  const refuseIfUsed = async (seasonId, isUsed, message) => {
+    const games = await list(`${seasonPath(seasonId)}/games`);
+    if (games.some((g) => isUsed(g.data))) throw new StoreError('in-use', message);
+  };
+
+  const changeGame = (seasonId, gameId, version, change) => transact(async (tx) => {
+    const path = gamePath(seasonId, gameId);
+    const game = await read(tx, path);
+    checkVersion(game, version);
     tx.set(path, { ...game, ...change(game), version: version + 1, updatedAt: tx.now() });
   });
 
@@ -52,19 +60,31 @@ export function createActions({ transact, list }) {
     setCurrentSeason: (currentSeasonId) =>
       transact(async (tx) => tx.set('config/league', { currentSeasonId })),
 
-    saveTeam: (seasonId, { id = newId(), name, shortName, colour }) => transact(async (tx) => {
-      const path = teamPath(seasonId, id);
-      const existing = await tx.get(path);
+    saveTeam: (seasonId, { id, name, shortName, colour }) => transact(async (tx) => {
+      const path = teamPath(seasonId, id ?? newId());
+      const existing = id ? await read(tx, path) : {};
       tx.set(path, { roster: [], ...existing, name, shortName, colour });
     }),
-    deleteTeam: (seasonId, teamId) => transact(async (tx) => tx.delete(teamPath(seasonId, teamId))),
+    async deleteTeam(seasonId, teamId) {
+      await refuseIfUsed(seasonId, (g) => g.homeTeamId === teamId || g.awayTeamId === teamId,
+        'This team has games on the schedule, so it can’t be deleted.');
+      await transact(async (tx) => tx.delete(teamPath(seasonId, teamId)));
+    },
 
-    savePlayer: (seasonId, teamId, player) => changeRoster(seasonId, teamId, (roster) =>
-      player.id
-        ? roster.map((p) => (p.id === player.id ? player : p))
-        : [...roster, { ...player, id: newId() }]),
-    removePlayer: (seasonId, teamId, playerId) =>
-      changeRoster(seasonId, teamId, (roster) => roster.filter((p) => p.id !== playerId)),
+    savePlayer: (seasonId, teamId, player) => changeRoster(seasonId, teamId, (roster) => {
+      if (!player.id) return [...roster, { ...player, id: newId() }];
+      if (!roster.some((p) => p.id === player.id)) {
+        throw new StoreError('missing', 'This player is no longer on this roster. Reload the page.');
+      }
+      return roster.map((p) => (p.id === player.id ? player : p));
+    }),
+    async removePlayer(seasonId, teamId, playerId) {
+      await refuseIfUsed(seasonId, ({ result }) =>
+        result?.goals?.some((g) => g.scorerId === playerId || g.assistIds.includes(playerId))
+        || result?.penalties?.some((p) => p.playerId === playerId),
+      'This player is in a game’s record. Make them inactive instead.');
+      await changeRoster(seasonId, teamId, (roster) => roster.filter((p) => p.id !== playerId));
+    },
     movePlayer: (seasonId, fromId, toId, playerId) => transact(async (tx) => {
       const from = await read(tx, teamPath(seasonId, fromId));
       const to = await read(tx, teamPath(seasonId, toId));
@@ -84,7 +104,13 @@ export function createActions({ transact, list }) {
       }
       return { ...schedule(game), status: 'final' };
     }),
-    deleteGame: (seasonId, gameId) => transact(async (tx) => tx.delete(gamePath(seasonId, gameId))),
+    deleteGame: (seasonId, gameId, version) => transact(async (tx) => {
+      const path = gamePath(seasonId, gameId);
+      const game = await read(tx, path);
+      checkVersion(game, version);
+      if (game.result) throw new StoreError('has-result', 'Clear the result before deleting this game.');
+      tx.delete(path);
+    }),
     saveResult: (seasonId, gameId, result, version) =>
       changeGame(seasonId, gameId, version, () => ({ result, status: 'final' })),
     clearResult: (seasonId, gameId, version) =>
