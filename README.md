@@ -2,7 +2,8 @@
 
 The league's website: table, schedule, results, teams and statistics, with sign-in for the people who keep it up to date. The table and statistics are calculated from game results.
 
-- **Going live with real data:** follow [docs/SETUP.md](docs/SETUP.md). Until then the site runs as a demo with made-up teams, and nothing is saved.
+- **Live site:** [ibhl.github.io](https://ibhl.github.io/)
+- **How it was set up:** [docs/SETUP.md](docs/SETUP.md) covers Firebase, the permission rules and the first admin.
 - **Design:** [docs/superpowers/specs](docs/superpowers/specs/2026-12-26-ibhl-league-site-design.md)
 
 ## Running it on your computer
