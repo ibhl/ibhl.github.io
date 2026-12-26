@@ -6,7 +6,7 @@ The site runs as a demo until you connect a Firebase project. Firebase's free Sp
 
 1. Open [console.firebase.google.com](https://console.firebase.google.com), sign in with the Google account that should own the league's data, and create a project, for example `ibhl`. You can turn Google Analytics off.
 2. Open **Authentication**, select **Get started**, and turn on **Google** as a sign-in provider.
-3. In **Authentication**, open **Settings**, then **Authorized domains**, and add the site's address: `semyonkl.github.io`. Add `ibhl.github.io` too if you plan to move there.
+3. In **Authentication**, open **Settings**, then **Authorized domains**, and add the site's address: `ibhl.github.io`.
 4. Open **Firestore Database** and create a database in **production mode**. Pick a European region. The region can't be changed later.
 
 ## 2. Add the permission rules
@@ -51,17 +51,6 @@ export const firebaseConfig = {
 1. Open the site and sign in with your admin account.
 2. Create the first season, then add teams, players and games under **Admin**.
 3. Under **People**, give captains and other admins access using their Google account email.
-
-## Moving to ibhl.github.io
-
-1. Create a free GitHub organization named `ibhl` at [github.com/organizations/plan](https://github.com/organizations/plan), if the name is still available.
-2. In this repository, open **Settings**, then **Transfer ownership**, and move it to `ibhl`.
-3. Rename the repository to exactly `ibhl.github.io`.
-4. In **Settings**, then **Pages**, check that the source is **GitHub Actions**.
-5. In the **Actions** tab, run **Test and deploy** once.
-6. Check that `ibhl.github.io` is in Firebase's authorized domains (step 1.3).
-
-No code changes are needed. The old address stops working, so share the new one.
 
 ## Good to know
 

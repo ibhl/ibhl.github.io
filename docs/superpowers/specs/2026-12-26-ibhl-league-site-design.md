@@ -40,7 +40,7 @@ A public website where players and fans follow the Israel Beer Hockey League (IB
 
 - GitHub Pages serves static files only. All permissions are enforced by Firestore security rules, not just by hiding buttons.
 - Free Firebase plan: 50,000 reads and 20,000 writes a day. No Cloud Functions, so all calculation happens in the visitor's browser.
-- `ibhl.github.io` requires the user to create a GitHub organization named `ibhl`, with a repository named `ibhl.github.io`. Until then the site runs at `semyonkl.github.io/ibhl`. File paths are relative, so moving needs no code change.
+- The site runs at `ibhl.github.io`, from the repository `ibhl/ibhl.github.io` in the `ibhl` GitHub organization. File paths are relative, so the address can change without a code change.
 - The user creates the Firebase project and enables Google sign-in. The Firebase web configuration is public by design and may be committed; no secret keys are used.
 
 ## Technology (my call)
