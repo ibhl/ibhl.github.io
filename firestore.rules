@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function memberPath() { return /databases/$(database)/documents/members/$(myEmail()); }
+    function me() { return get(memberPath()).data; }
+    function isMember() { return signedIn() && exists(memberPath()); }
+    function isAdmin() { return isMember() && me().role == 'admin'; }
+
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /members/{email} {
+      allow get: if isAdmin() || (signedIn() && email == myEmail());
+      allow list: if isAdmin();
+      // Admins can't change their own access, so the last admin can't be lost by accident.
+      allow create, update: if isAdmin() && email != myEmail() && email == email.lower()
+        && request.resource.data.role in ['admin', 'captain']
+        && request.resource.data.teamIds is list;
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    match /seasons/{seasonId} {
+      allow read: if true;
+      allow write: if isAdmin();
+
+      match /teams/{teamId} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
+
+      match /games/{gameId} {
+        allow read: if true;
+        allow create, delete: if isAdmin();
+        allow update: if nextVersion() && (isAdmin() || captainResult());
+
+        // Refuses a save based on an out-of-date copy.
+        function nextVersion() {
+          return request.resource.data.version == resource.data.version + 1
+            && request.resource.data.updatedAt == request.time;
+        }
+        function captainResult() {
+          return isMember()
+            && me().role == 'captain'
+            && me().teamIds.hasAny([resource.data.homeTeamId, resource.data.awayTeamId])
+            && get(/databases/$(database)/documents/config/league).data.currentSeasonId == seasonId
+            && resource.data.locked == false
+            && resource.data.status in ['scheduled', 'final']
+            && request.resource.data.status == 'final'
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['result', 'status', 'version', 'updatedAt'])
+            && validResult(request.resource.data.result);
+        }
+        function validResult(r) {
+          return r.keys().hasOnly(['homeScore', 'awayScore', 'decidedIn', 'goals', 'penalties'])
+            && r.homeScore is int && r.homeScore >= 0 && r.homeScore <= 99
+            && r.awayScore is int && r.awayScore >= 0 && r.awayScore <= 99
+            && r.homeScore != r.awayScore
+            && r.decidedIn in ['regulation', 'overtime', 'shootout']
+            && r.goals is list && r.goals.size() <= r.homeScore + r.awayScore
+            && r.penalties is list && r.penalties.size() <= 100;
+        }
+      }
+    }
+  }
+}
